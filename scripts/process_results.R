@@ -87,8 +87,8 @@ if(CDS_BASED){ #METHOD 1: CDS
 	aligned_nucleotides[, af_1 := round(ani_alnlen / len_1, 6)]
 	aligned_nucleotides[, af_2 := round(ani_alnlen / len_2, 6)]
 	aligned_nucleotides[, af_mean := round(2 * ani_alnlen / (len_1 + len_2), 6)]
-	aligned_nucleotides[, af_min := round(ani_alnlen / pmin(len_1, len_2), 6)]
-	aligned_nucleotides[, af_max := round(ani_alnlen / pmax(len_1, len_2), 6)]
+	aligned_nucleotides[, af_min := pmin(af_1, af_2)]
+	aligned_nucleotides[, af_max := pmax(af_1, af_2)]
 	aligned_nucleotides[, af_jaccard := round(ani_alnlen / (len_1 + len_2 - ani_alnlen), 6)]
 	# add measures and rename columns
 	merged <- merge(ani, aligned_nucleotides, by = c("query_seq", "reference_seq"))
@@ -203,8 +203,8 @@ if(CDS_BASED){ #METHOD 1: CDS
 		mmseqs_results[, af_1 := round(ani_alnlen / len_1, 6)]
 		mmseqs_results[, af_2 := round(ani_alnlen / len_2, 6)]
 		mmseqs_results[, af_mean := round(2 * ani_alnlen / (len_1 + len_2), 6)]
-		mmseqs_results[, af_min := round(ani_alnlen / pmin(len_1, len_2), 6)]
-		mmseqs_results[, af_max := round(ani_alnlen / pmax(len_1, len_2), 6)]
+		mmseqs_results[, af_min := pmin(af_1, af_2)]
+		mmseqs_results[, af_max := pmax(af_1, af_2)]
 		mmseqs_results[, af_jaccard := round(ani_alnlen / (len_1 + len_2 - ani_alnlen), 6)]
 		mmseqs_results[, wgANI := round(ANI * af_mean, 6)]
 		mmseqs_results <- mmseqs_results[order(Seq1,Seq2)]
