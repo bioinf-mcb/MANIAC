@@ -1,0 +1,17 @@
+# Regression input for fragment-mode alignment fractions (see MANIAC_af_bug.md).
+# Synthetic random DNA (Python random.Random(20261128)), two records:
+#   SHORT_GENOME     10,200 bp
+#   LONG_DUPLICATED  61,200 bp = 20,400 bp unrelated + SHORT_GENOME + 10,200 bp unrelated
+#                    + SHORT_GENOME + 10,200 bp unrelated
+#                    (copies at 0-based offsets 20,400 and 40,800)
+# All segments are multiples of FRAGMENT_SIZE, so fragments line up with the copies.
+# Both copies of SHORT_GENOME match fragments of LONG_DUPLICATED, so the
+# LONG_DUPLICATED -> SHORT_GENOME row has ani_alnlen ~ 2 x len(SHORT_GENOME)
+# (af_2 > 1). The reverse row has ani_alnlen ~ len(SHORT_GENOME).
+
+INPUT_FILE: "test/data/fragment-duplication.fasta"
+OUTPUT_DIR: "test/output/FRAGMENT-DUPLICATION"
+MODE: "FRAGMENTS_NT" # [FRAGMENTS_NT | CDS_NT | CDS_AA]
+FAST: False
+MEMORY_GB: 16 #Declare available memory for MANIAC in GB
+FRAGMENT_SIZE: 1020
