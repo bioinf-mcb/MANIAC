@@ -165,7 +165,6 @@ Here are details of various parameters.
 
 #### Parameters: others (optional)
 * `DELETE_INTERMEDIATE_FILES`: [True/False] (default: `True`)
-* `MEMORY_EFFICIENT`: mode used to run in a memory stringent manner. Only loads table columns that are important for the analysis and drops all columns that are not used for ANI calculation [True/False] (default: `True`)
 * `MMSEQS_PARAMS`: any additional parameters to be passed to MMseqs2 search, default values calibrated with Pyani
   * `EVALUE`: (default: `1e-15`)
   * `SENSITIVITY`: (default: `7.5`)
@@ -205,8 +204,8 @@ Maniac generates output files in the user-defined output directory. The `genome-
 | **ani_alnlen** | The total length of aligned nucleotides between the query and reference sequences                                                                                                    |
 | **af_1**       | Alignment fraction of the query sequence calculated by dividing the aligned length by the total length of the query sequence                                                                                      |
 | **af_2**       | Alignment fraction of the reference sequence calculated by dividing the aligned length by the total length of the reference sequence                                                                                  |
-| **af_min**     | The minimum alignment fraction between the query and reference sequence calculated by dividing the aligned nucleotide length by the shorter sequence between the query and reference sequence                 |
-| **af_max**     | The maximum alignment fraction between the query and reference sequence calculated by dividing the aligned nucleotide length by the longer sequence between the query and reference sequence                   |
+| **af_min**     | The minimum alignment fraction between the query and reference sequences: the smaller of `af_1` and `af_2`                 |
+| **af_max**     | The maximum alignment fraction between the query and reference sequences: the larger of `af_1` and `af_2`                   |
 | **af_mean**    | Mean alignment fraction between the query and reference sequences. It is calculated by averaging the alignment fraction of both query and reference sequences weighted by their length. Users can also calculate `af_mean` by considering the alignment fraction between pairs since the results of MANIAC are asymmetrical i.e (af_1 + af_2)/2                                                                                                                                 |
 | **af_jaccard** | The jaccard index of the alignment fraction calculated as the ratio of the aligned length to the total length of the union of the query and reference sequences                                                              |
 | **wgANI/wgAAI**        | wgANI/AAI is the whole genome ANI/AAI. It is calculated by multiplying ANI or AAI by the mean AF |
