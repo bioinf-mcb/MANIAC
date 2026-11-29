@@ -81,15 +81,16 @@ if(CDS_BASED){ #METHOD 1: CDS
 	ani <- mmseqs_results[, .(ANI = mean(pident)), by = .(query_seq, reference_seq)]
 
 	# calculate different measures
-	aligned_nucleotides <- mmseqs_results[, .(ani_alnlen = sum(ani_alnlen)), by = .(query_seq, reference_seq)]
+	# BBH are one-to-one, so the aligned length is the same on both genomes: report it once
+	aligned_nucleotides <- mmseqs_results[, .(alnlen_shared = sum(ani_alnlen)), by = .(query_seq, reference_seq)]
 	aligned_nucleotides[, len_1 := genome_length_df[query_seq, length]]
 	aligned_nucleotides[, len_2 := genome_length_df[reference_seq, length]]
-	aligned_nucleotides[, af_1 := round(ani_alnlen / len_1, 6)]
-	aligned_nucleotides[, af_2 := round(ani_alnlen / len_2, 6)]
-	aligned_nucleotides[, af_mean := round(2 * ani_alnlen / (len_1 + len_2), 6)]
-	aligned_nucleotides[, af_min := pmin(af_1, af_2)]
-	aligned_nucleotides[, af_max := pmax(af_1, af_2)]
-	aligned_nucleotides[, af_jaccard := round(ani_alnlen / (len_1 + len_2 - ani_alnlen), 6)]
+	aligned_nucleotides[, af_seq1 := round(alnlen_shared / len_1, 6)]
+	aligned_nucleotides[, af_seq2 := round(alnlen_shared / len_2, 6)]
+	aligned_nucleotides[, af_mean := round(2 * alnlen_shared / (len_1 + len_2), 6)]
+	aligned_nucleotides[, af_min := pmin(af_seq1, af_seq2)]
+	aligned_nucleotides[, af_max := pmax(af_seq1, af_seq2)]
+	aligned_nucleotides[, af_jaccard := round(alnlen_shared / (len_1 + len_2 - alnlen_shared), 6)]
 	# add measures and rename columns
 	merged <- merge(ani, aligned_nucleotides, by = c("query_seq", "reference_seq"))
 	merged[, wgANI := round(ANI * af_mean, 6)]
