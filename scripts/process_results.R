@@ -81,15 +81,16 @@ if(CDS_BASED){ #METHOD 1: CDS
 	ani <- mmseqs_results[, .(ANI = mean(pident)), by = .(query_seq, reference_seq)]
 
 	# calculate different measures
-	aligned_nucleotides <- mmseqs_results[, .(ani_alnlen = sum(ani_alnlen)), by = .(query_seq, reference_seq)]
+	# BBH are one-to-one, so the aligned length is the same on both genomes: report it once
+	aligned_nucleotides <- mmseqs_results[, .(alnlen_shared = sum(ani_alnlen)), by = .(query_seq, reference_seq)]
 	aligned_nucleotides[, len_1 := genome_length_df[query_seq, length]]
 	aligned_nucleotides[, len_2 := genome_length_df[reference_seq, length]]
-	aligned_nucleotides[, af_1 := round(ani_alnlen / len_1, 6)]
-	aligned_nucleotides[, af_2 := round(ani_alnlen / len_2, 6)]
-	aligned_nucleotides[, af_mean := round(2 * ani_alnlen / (len_1 + len_2), 6)]
-	aligned_nucleotides[, af_min := pmin(af_1, af_2)]
-	aligned_nucleotides[, af_max := pmax(af_1, af_2)]
-	aligned_nucleotides[, af_jaccard := round(ani_alnlen / (len_1 + len_2 - ani_alnlen), 6)]
+	aligned_nucleotides[, af_seq1 := round(alnlen_shared / len_1, 6)]
+	aligned_nucleotides[, af_seq2 := round(alnlen_shared / len_2, 6)]
+	aligned_nucleotides[, af_mean := round(2 * alnlen_shared / (len_1 + len_2), 6)]
+	aligned_nucleotides[, af_min := pmin(af_seq1, af_seq2)]
+	aligned_nucleotides[, af_max := pmax(af_seq1, af_seq2)]
+	aligned_nucleotides[, af_jaccard := round(alnlen_shared / (len_1 + len_2 - alnlen_shared), 6)]
 	# add measures and rename columns
 	merged <- merge(ani, aligned_nucleotides, by = c("query_seq", "reference_seq"))
 	merged[, wgANI := round(ANI * af_mean, 6)]
@@ -190,27 +191,66 @@ if(CDS_BASED){ #METHOD 1: CDS
 	genome_length_df <- lengths_df[, .(genome, length)]
 	setkey(genome_length_df, genome)
 
-	invisible(lapply(files, function(x) {
+	# Per-direction summaries, one row per (query genome, target genome).
+	# Each search measures only the genome it fragments: the summed aligned length
+	# of query fragments is the aligned length of the query genome. Fragments do
+	# not overlap and best_hits.sh keeps one hit per (fragment, target genome), so
+	# a plain grouped sum is the union of aligned intervals on the query genome.
+	# Chunks are split by query genome, so each direction is complete in one chunk,
+	# but the two directions of a pair may be in different chunks.
+	directional <- lapply(files, function(x) {
 		mmseqs_results_csv <- open_dataset(sources = x,format='tsv', read_options = CsvReadOptions$create(column_names = col.names))
 		mmseqs_results <- mmseqs_results_csv |> 
 		  filter(sub(SEPARATOR2,"", query_fragment_id) != reference_fragment_id, (mismatches + matches) / qlen > COVERAGE_THR, matches / qlen > IDENTITY_THR) |>
-		  group_by(Seq1=sub(SEPARATOR2,"", query_fragment_id),Seq2=reference_fragment_id) |>
-		  summarize(ANI = mean(pident)* 0.01, ani_alnlen = sum(mismatches + matches)) |>
+		  group_by(query=sub(SEPARATOR2,"", query_fragment_id),target=reference_fragment_id) |>
+		  summarize(ani = mean(pident)* 0.01, alnlen = sum(mismatches + matches)) |>
 		  collect()
-		mmseqs_results <- data.table(mmseqs_results)
-		mmseqs_results[, len_1 := genome_length_df[Seq1, length]]
-		mmseqs_results[, len_2 := genome_length_df[Seq2, length]]
-		mmseqs_results[, af_1 := round(ani_alnlen / len_1, 6)]
-		mmseqs_results[, af_2 := round(ani_alnlen / len_2, 6)]
-		mmseqs_results[, af_mean := round(2 * ani_alnlen / (len_1 + len_2), 6)]
-		mmseqs_results[, af_min := pmin(af_1, af_2)]
-		mmseqs_results[, af_max := pmax(af_1, af_2)]
-		mmseqs_results[, af_jaccard := round(ani_alnlen / (len_1 + len_2 - ani_alnlen), 6)]
-		mmseqs_results[, wgANI := round(ANI * af_mean, 6)]
-		mmseqs_results <- mmseqs_results[order(Seq1,Seq2)]
-		fwrite(mmseqs_results, GENOME_ALIGNMENT, row.names = FALSE, append = TRUE)
 		unlink(x)
-	}))
+		setDT(mmseqs_results)
+	})
+	# rbindlist copies even a single table; skip it in the common one-chunk case
+	directional <- if (length(directional) == 1) directional[[1]] else rbindlist(directional)
+
+	# Combine both directions into one row per pair, Seq1 < Seq2 (as in the CDS branch).
+	# The Seq1->Seq2 direction gives alnlen_seq1 and ani_1to2; Seq2->Seq1 gives
+	# alnlen_seq2 and ani_2to1. A missing direction contributes 0 to the sums.
+	writeLines("Combining both directions of each pair...")
+	# (each source column is dropped once used, to keep peak memory down)
+	directional[, fwd := query < target]
+	directional[, `:=`(Seq1 = fifelse(fwd, query, target), Seq2 = fifelse(fwd, target, query))]
+	directional[, c("query", "target") := NULL]
+	directional[, `:=`(alnlen_seq1 = fifelse(fwd, alnlen, 0), alnlen_seq2 = fifelse(fwd, 0, alnlen))]
+	directional[, alnlen := NULL]
+	directional[, `:=`(ani_sum_1to2 = fifelse(fwd, ani, 0), ani_sum_2to1 = fifelse(fwd, 0, ani))]
+	directional[, ani := NULL]
+	directional[, `:=`(n_1to2 = as.integer(fwd), n_2to1 = as.integer(!fwd))]
+	sum_cols <- c("alnlen_seq1", "alnlen_seq2", "ani_sum_1to2", "ani_sum_2to1", "n_1to2", "n_2to1")
+	mmseqs_results <- directional[, lapply(.SD, sum), by = .(Seq1, Seq2), .SDcols = sum_cols]
+	rm(directional)
+
+	mmseqs_results[, ani_1to2 := fifelse(n_1to2 > 0, ani_sum_1to2, NA_real_)]
+	mmseqs_results[, ani_2to1 := fifelse(n_2to1 > 0, ani_sum_2to1, NA_real_)]
+	mmseqs_results[, ANI := (ani_sum_1to2 + ani_sum_2to1) / (n_1to2 + n_2to1)]
+	mmseqs_results[, len_1 := genome_length_df[Seq1, length]]
+	mmseqs_results[, len_2 := genome_length_df[Seq2, length]]
+	mmseqs_results[, af_seq1 := round(alnlen_seq1 / len_1, 6)]
+	mmseqs_results[, af_seq2 := round(alnlen_seq2 / len_2, 6)]
+	# length-weighted mean of af_seq1 and af_seq2
+	mmseqs_results[, af_mean := round((alnlen_seq1 + alnlen_seq2) / (len_1 + len_2), 6)]
+	mmseqs_results[, af_min := pmin(af_seq1, af_seq2)]
+	mmseqs_results[, af_max := pmax(af_seq1, af_seq2)]
+	# af_mean / (2 - af_mean); equals alnlen / (len_1 + len_2 - alnlen) when alnlen_seq1 == alnlen_seq2
+	mmseqs_results[, af_jaccard := round((alnlen_seq1 + alnlen_seq2) / (2 * (len_1 + len_2) - alnlen_seq1 - alnlen_seq2), 6)]
+	mmseqs_results[, wgANI := round(ANI * af_mean, 6)]
+
+	cols2save <- c("Seq1", "Seq2", "ANI", "ani_1to2", "ani_2to1", "len_1", "len_2",
+	               "alnlen_seq1", "alnlen_seq2", "af_seq1", "af_seq2",
+	               "af_mean", "af_min", "af_max", "af_jaccard", "wgANI")
+	mmseqs_results[, setdiff(names(mmseqs_results), cols2save) := NULL]
+	setcolorder(mmseqs_results, cols2save)
+	setorder(mmseqs_results, Seq1, Seq2)
+	writeLines("Saving final table...")
+	fwrite(mmseqs_results, GENOME_ALIGNMENT, row.names = FALSE)
 }
 
 # Remove intermediate files
