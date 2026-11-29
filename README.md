@@ -194,31 +194,52 @@ If MANIAC ran into an error because of an issue (such as wrong installation) tha
 
 ### Maniac Output Description
 
-Maniac generates output files in the user-defined output directory. The `genome-alignment.csv` file contains the ANI results along with associated metrics. The file is a table with fields detailed below:
+Maniac generates output files in the user-defined output directory. The `genome-alignment.csv` file contains the ANI results along with associated metrics, one row per pair of genomes (`Seq1`, `Seq2`).
+
+The alignment fraction (AF) of a genome is the aligned length of that genome's own fragments (or CDSs) divided by that genome's length. In fragment mode, MANIAC v1.1.0 and earlier used a different definition, dividing the aligned length from one directional search by each genome's length, so fragment-mode AF values from those versions are not comparable; CDS-mode values are unchanged apart from column names (see [issue #10](https://github.com/bioinf-mcb/MANIAC/issues/10)).
+
+The two modes share most columns. They differ in how the aligned length is reported. In fragment mode, each genome is measured by its own search (Seq1's fragments against Seq2, and Seq2's fragments against Seq1), so the aligned length and ANI are reported for each direction. In CDS mode, best bidirectional hits are one-to-one, so the aligned length is the same on both genomes and is reported once.
+
+Columns in both modes:
 
 | Metrics        | Description                                                                                                                                                                         |
 |----------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| **ANI/AAI**    | Average nucleotide or aminoacid identity between the query and reference sequences                                                                                                  |
-| **len_1**      | The length of the query sequence                                                                                                                                                    |
-| **len_2**      | The length of the reference sequence                                                                                                                                                |
-| **ani_alnlen** | The total length of aligned nucleotides between the query and reference sequences                                                                                                    |
-| **af_1**       | Alignment fraction of the query sequence calculated by dividing the aligned length by the total length of the query sequence                                                                                      |
-| **af_2**       | Alignment fraction of the reference sequence calculated by dividing the aligned length by the total length of the reference sequence                                                                                  |
-| **af_min**     | The minimum alignment fraction between the query and reference sequences: the smaller of `af_1` and `af_2`                 |
-| **af_max**     | The maximum alignment fraction between the query and reference sequences: the larger of `af_1` and `af_2`                   |
-| **af_mean**    | Mean alignment fraction between the query and reference sequences. It is calculated by averaging the alignment fraction of both query and reference sequences weighted by their length. Users can also calculate `af_mean` by considering the alignment fraction between pairs since the results of MANIAC are asymmetrical i.e (af_1 + af_2)/2                                                                                                                                 |
-| **af_jaccard** | The jaccard index of the alignment fraction calculated as the ratio of the aligned length to the total length of the union of the query and reference sequences                                                              |
-| **wgANI/wgAAI**        | wgANI/AAI is the whole genome ANI/AAI. It is calculated by multiplying ANI or AAI by the mean AF |
-| **seq1_n_prots** | Number of proteins or CDS in the query sequence |
-| **seq2_n_prots** | Number of proteins or CDS in the reference sequence |
-| **seq1_n_prots_hom** | Number of homologous proteins or CDS in the query sequence |
-| **seq2_n_prots_hom** | Number of homologous proteins or CDS in the reference sequence |
-| **seq1_n_prots_cons** | Number of conservative proteins or CDS in the query sequence |
-| **seq2_n_prots_cons** | Number of conservative proteins or CDS in the reference sequence |
-| **cds_alignments_counts** | Number of alignments proteins or CDS between query and reference sequences |
-| **cds_alignments_ani_sum** | Sum of nucleotide or aminoacid identities of aligned proteins or CDS between query and reference sequences |
-| **min_prots**    | The minimum number of proteins or CDS between the query and reference sequences |
-| **wgrr**         | wGRR is the weighted gene repertoire relatedness. It is calculated as the ratio of bi-directional best hits between the query and reference genomes weighted by the sequence identity of homologs (CDS or protein homologs for the CDS or protein mode respectively) |
+| **Seq1, Seq2** | The two genomes of the pair, with `Seq1` < `Seq2`                                                                                                                                   |
+| **ANI/AAI**    | Average nucleotide or aminoacid identity between the two genomes. In fragment mode, the mean of `ani_1to2` and `ani_2to1`, or the one present if only one direction has hits         |
+| **len_1**      | The length of `Seq1`                                                                                                                                                                |
+| **len_2**      | The length of `Seq2`                                                                                                                                                                |
+| **af_seq1**    | Alignment fraction of `Seq1`: the aligned length of `Seq1` divided by `len_1`                                                                                                       |
+| **af_seq2**    | Alignment fraction of `Seq2`: the aligned length of `Seq2` divided by `len_2`                                                                                                       |
+| **af_min**     | The smaller of `af_seq1` and `af_seq2`                                                                                                                                              |
+| **af_max**     | The larger of `af_seq1` and `af_seq2`                                                                                                                                               |
+| **af_mean**    | Mean of `af_seq1` and `af_seq2` weighted by genome length: the summed aligned length of both genomes divided by `len_1 + len_2`                                                    |
+| **af_jaccard** | Jaccard index of the alignment fraction: `af_mean / (2 - af_mean)`. In CDS mode this equals `alnlen_shared / (len_1 + len_2 - alnlen_shared)`                                       |
+| **wgANI/wgAAI** | Whole-genome ANI/AAI: ANI or AAI multiplied by `af_mean`                                                                                                                           |
+
+Columns in fragment mode only:
+
+| Metrics         | Description                                                                                                                                                                        |
+|-----------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| **ani_1to2**    | ANI from the search of `Seq1`'s fragments against `Seq2`; empty if that direction has no hits                                                                                      |
+| **ani_2to1**    | ANI from the search of `Seq2`'s fragments against `Seq1`; empty if that direction has no hits                                                                                      |
+| **alnlen_seq1** | Aligned length of `Seq1`: the summed aligned length of `Seq1`'s fragments in the `Seq1` → `Seq2` search; 0 if that direction has no hits                                           |
+| **alnlen_seq2** | Aligned length of `Seq2`: the summed aligned length of `Seq2`'s fragments in the `Seq2` → `Seq1` search; 0 if that direction has no hits                                           |
+
+Columns in CDS mode only:
+
+| Metrics        | Description                                                                                                                                                                         |
+|----------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| **alnlen_shared** | Aligned length of the best bidirectional hits, the same on both genomes (each hit's length averaged over both search directions)                                                 |
+| **seq1_n_prots** | Number of proteins or CDS in `Seq1` |
+| **seq2_n_prots** | Number of proteins or CDS in `Seq2` |
+| **seq1_n_prots_hom** | Number of homologous proteins or CDS in `Seq1` |
+| **seq2_n_prots_hom** | Number of homologous proteins or CDS in `Seq2` |
+| **seq1_n_prots_cons** | Number of conservative proteins or CDS in `Seq1` |
+| **seq2_n_prots_cons** | Number of conservative proteins or CDS in `Seq2` |
+| **cds_alignments_counts** | Number of alignments proteins or CDS between `Seq1` and `Seq2` |
+| **cds_alignments_ani_sum** | Sum of nucleotide or aminoacid identities of aligned proteins or CDS between `Seq1` and `Seq2` |
+| **min_prots**    | The minimum number of proteins or CDS between `Seq1` and `Seq2` |
+| **wgrr**         | wGRR is the weighted gene repertoire relatedness. It is calculated as the ratio of bi-directional best hits between `Seq1` and `Seq2` weighted by the sequence identity of homologs (CDS or protein homologs for the CDS or protein mode respectively) |
 
 
 ## 6. References
